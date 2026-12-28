@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>PMI estimation agent</title>
+<meta name="claude:search" content="A forensic training calculator for time since death (post-mortem interval). Enter body temperature, rigor mortis and surroundings to see an estimated time range on a timeline and an AI written report.">
+<style>
+:root{box-sizing:border-box;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0);--bg:#e9eef0;--card:#fff;--ink:#14272e;--dim:#526970;--line:#bccbd0;--t:#1f6f8b;--r:#8a4f7d;--both:#14272e;color-scheme:light}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#0f1c21;--card:#172930;--ink:#e3eef1;--dim:#9bb3ba;--line:#345059;--t:#5fb8d6;--r:#cf8fc0;--both:#e3eef1;color-scheme:dark}}
+:root[data-theme=dark]{--bg:#0f1c21;--card:#172930;--ink:#e3eef1;--dim:#9bb3ba;--line:#345059;--t:#5fb8d6;--r:#cf8fc0;--both:#e3eef1;color-scheme:dark}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif}
+main{max-width:640px;margin:auto;padding:20px 16px}h1{font:600 1.7rem/1.2 Georgia,serif;margin:0 0 6px}h2{font:600 1.1rem Georgia,serif;margin:0 0 8px}
+p{margin:6px 0;color:var(--dim)}section{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:14px;margin-top:14px}
+label{display:block;margin-top:10px;font-size:.9rem}input,select,textarea,button{font:inherit;width:100%;padding:10px;margin-top:4px;border:1px solid var(--line);border-radius:4px;background:var(--card);color:var(--ink)}
+button{background:var(--t);color:var(--card);border:0;font-weight:600;margin-top:14px}
+.big{font:600 2rem Georgia,serif;color:var(--ink)}.row{margin-top:10px;font-size:.85rem}
+.bar{position:relative;height:18px;background:var(--bg);border:1px solid var(--line)}.bar i{position:absolute;top:0;bottom:0}
+#report{white-space:pre-wrap;color:var(--ink)}
+</style></head><body><main>
+<h1>Time since death estimator</h1>
+<p>For study and training only. Real casework needs a forensic pathologist.</p>
+<section><h2>Step 1: Body temperature</h2>
+<label>Rectal temperature (°C)<input id="tr" type="number" step="0.1" value="30"></label>
+<label>Body weight (kg)<input id="kg" type="number" value="70"></label></section>
+<section><h2>Step 2: Rigor mortis</h2>
+<label>Observation<select id="rig">
+<option value="0,4">Not yet present</option><option value="2,8">Early: jaw and neck</option><option value="4,12">Spreading to limbs</option><option value="8,36" selected>Fully established</option><option value="24,60">Passing off</option><option value="36,72">Completely passed</option></select></label></section>
+<section><h2>Step 3: Surroundings</h2>
+<label>Surrounding temperature (°C, assumed steady)<input id="ta" type="number" step="0.1" value="20"></label>
+<label>Clothing and exposure<select id="cf">
+<option value="1">Naked, still air</option><option value="1.1" selected>1–2 thin layers, still air</option><option value="1.2">2–3 layers, still air</option><option value="1.3">3–4 layers, still air</option><option value="1.8">Heavy bedding</option><option value="0.75">Naked, moving air</option><option value="0.5">Still water</option><option value="0.35">Flowing water</option></select></label>
+<label>Scene notes (no names)<textarea id="notes" rows="3" placeholder="Humidity, sun, heating, fever, exertion, insects, lividity"></textarea></label></section>
+<button id="go">Estimate time since death</button>
+<section id="out" hidden aria-live="polite"><h2>Step 4: Estimate</h2><div id="head" class="big"></div><p id="why"></p><div id="bars"></div><p>Scale: 0 to 72 hours. A bar at the right edge may extend further.</p></section>
+<section id="ai" hidden><h2>Case report</h2><div id="report"></div></section>
+</main><script>
+const $=id=>document.getElementById(id);
+function henssge(tr,ta,m){
+  const Q=(tr-ta)/(37.2-ta),B=-1.2815*Math.pow(m,-0.625)+0.0284;
+  const f=t=>ta<=23.2?1.25*Math.exp(B*t)-0.25*Math.exp(5*B*t):1.11*Math.exp(B*t)-0.11*Math.exp(10*B*t);
+  let a=0,b=500;for(let i=0;i<60;i++){const c=(a+b)/2;f(c)>Q?a=c:b=c}
+  return{Q,t:a};
+}
+const fmt=x=>Math.round(x*10)/10;
+function bar(name,r,color){
+  const d=document.createElement("div");d.className="row";
+  d.textContent=name+": "+(r?fmt(r[0])+" to "+fmt(r[1])+" h":"not usable");
+  const b=document.createElement("div");b.className="bar";
+  if(r){const i=document.createElement("i"),l=Math.min(r[0],71)/72*100;i.style.cssText=`left:${l}%;width:${Math.max(1,Math.min(r[1],72)/72*100-l)}%;background:var(${color})`;b.append(i)}
+  d.append(b);$("bars").append(d);
+}
+$("go").onclick=()=>{
+  const tr=parseFloat($("tr").value),ta=parseFloat($("ta").value),kg=parseFloat($("kg").value),cf=+$("cf").value;
+  $("out").hidden=false;$("bars").textContent="";$("ai").hidden=true;
+  if(!(kg>=30&&kg<=200&&tr>0&&tr<=37.2&&ta>-20&&ta<37.2)){$("head").textContent="Check the values";$("why").textContent="Use weight 30–200 kg, rectal temperature above 0 and up to 37.2 °C, and surroundings from above −20 to below 37.2 °C.";return}
+  const rig=$("rig").value.split(",").map(Number);
+  let temp=null,note="";
+  if(tr>ta){
+    const{Q,t}=henssge(tr,ta,kg*cf),c=cf!==1;
+    if(Q>=0.2){const e=Q>0.5?2.8:Q>0.3?(c?4.5:3.2):(c?7:4.5);temp=[Math.max(0,t-e),t+e]}
+    else note="The body is close to surrounding temperature, so cooling can no longer date the death reliably. ";
+  }else note="The body is not warmer than its surroundings, so the cooling method cannot be used. ";
+  let final=rig;
+  if(temp){
+    const lo=Math.max(temp[0],rig[0]),hi=Math.min(temp[1],rig[1]);
+    if(lo<=hi){final=[lo,hi];note+="This is where the cooling and rigor ranges overlap."}
+    else{final=null;note+="Cooling and rigor disagree. Recheck the readings, heat or cold exposure, fever and whether the body was moved."}
+  }else note+="This rests on rigor alone and is very rough.";
+  $("head").textContent=final?fmt(final[0])+" to "+fmt(final[1])+" hours":"No agreed range";
+  $("why").textContent=note;
+  bar("Body cooling",temp,"--t");bar("Rigor mortis",rig,"--r");bar("Combined",final,"--both");
+  $("ai").hidden=false;
+  const range=r=>r?fmt(r[0])+" to "+fmt(r[1])+" hours":"not usable";
+  $("report").textContent=[
+    "Temperature: rectal "+tr+" °C, weight "+kg+" kg. Cooling estimate: "+range(temp)+".",
+    "Rigor mortis: "+$("rig").selectedOptions[0].text+". Approximate window: "+range(rig)+".",
+    "Environment: "+ta+" °C, "+$("cf").selectedOptions[0].text+" (correction factor "+cf+").",
+    "Scene notes (not used in the calculation): "+($("notes").value.trim()||"none"),
+    "PMI estimate: "+(final?range(final):"no agreed range")+". "+note,
+    "Limitations: for study only. Fever, exertion, changing weather or moving the body can alter the result."
+  ].join("\n\n");
+};
+</script></body></html>
